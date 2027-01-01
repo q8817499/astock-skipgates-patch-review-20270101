@@ -479,6 +479,35 @@ try {
     Add-Case 'T19_skipgates_invalid_calendar_date_blocked' $pass ("exit={0}；正式目录摘要不变={1}；_dryrun未创建={2}" -f $r.code, ($formalBefore -eq $formalAfter), (-not (Test-Path -LiteralPath (Join-Path $f.root '_dryrun'))))
 } catch { Add-Case 'T19_skipgates_invalid_calendar_date_blocked' $false ("异常：" + $_.Exception.Message) }
 
+# T20 -SkipGates 下 _blocked\logs 为指向正式目录的目录联接 → 在任何日志写入前拒绝且正式目录零写入
+try {
+    $f = New-Fixture 't20_logdir_junction_escape' 'SCORED'
+    $dry = Join-Path $f.root '_dryrun'
+    $blocked = Join-Path $dry '_blocked'
+    New-Item -ItemType Directory -Path $blocked -Force | Out-Null
+    $logs = Join-Path $blocked 'logs'
+    $null = New-Item -ItemType Junction -Path $logs -Target $f.root
+    $formalBefore = Get-TreeDigest $f.root
+    $r = Invoke-FirstCollect $f @('-OutRoot', $dry, '-SkipGates')
+    $formalAfter = Get-TreeDigest $f.root
+    $pass = ($r.code -eq 2) -and ($r.output -match 'SkipGates_ONLY_ALLOWED_UNDER_DRYRUN') -and ($r.output -match 'REPARSE_POINT_PATH_COMPONENT') -and ($formalBefore -eq $formalAfter) -and (-not (Test-Path -LiteralPath (Join-Path $f.root $date))) -and (-not (Test-Path -LiteralPath (Join-Path $f.root '_blocked')))
+    Add-Case 'T20_skipgates_logdir_junction_blocked' $pass ("exit={0}；重解析点被拒={1}；正式目录摘要不变={2}；正式日期目录不存在={3}" -f $r.code, ($r.output -match 'REPARSE_POINT_PATH_COMPONENT'), ($formalBefore -eq $formalAfter), (-not (Test-Path -LiteralPath (Join-Path $f.root $date))))
+} catch { Add-Case 'T20_skipgates_logdir_junction_blocked' $false ("异常：" + $_.Exception.Message) }
+
+# T21 -SkipGates 下 _blocked 本身为指向正式目录的目录联接 → 拒绝且正式目录零写入
+try {
+    $f = New-Fixture 't21_blocked_junction_escape' 'SCORED'
+    $dry = Join-Path $f.root '_dryrun'
+    New-Item -ItemType Directory -Path $dry -Force | Out-Null
+    $blocked = Join-Path $dry '_blocked'
+    $null = New-Item -ItemType Junction -Path $blocked -Target $f.root
+    $formalBefore = Get-TreeDigest $f.root
+    $r = Invoke-FirstCollect $f @('-OutRoot', $dry, '-SkipGates')
+    $formalAfter = Get-TreeDigest $f.root
+    $pass = ($r.code -eq 2) -and ($r.output -match 'SkipGates_ONLY_ALLOWED_UNDER_DRYRUN') -and ($r.output -match 'REPARSE_POINT_PATH_COMPONENT') -and ($formalBefore -eq $formalAfter) -and (-not (Test-Path -LiteralPath (Join-Path $f.root $date))) -and (-not (Test-Path -LiteralPath (Join-Path $f.root 'logs')))
+    Add-Case 'T21_skipgates_blocked_junction_blocked' $pass ("exit={0}；重解析点被拒={1}；正式目录摘要不变={2}；正式日期目录不存在={3}" -f $r.code, ($r.output -match 'REPARSE_POINT_PATH_COMPONENT'), ($formalBefore -eq $formalAfter), (-not (Test-Path -LiteralPath (Join-Path $f.root $date))))
+} catch { Add-Case 'T21_skipgates_blocked_junction_blocked' $false ("异常：" + $_.Exception.Message) }
+
 $passed = @($script:results | Where-Object { $_.result -eq 'PASS' }).Count
 $failed = @($script:results | Where-Object { $_.result -eq 'FAIL' }).Count
 if ($failed -eq 0) { $overallResult = 'PASS' } else { $overallResult = 'FAIL' }
