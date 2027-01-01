@@ -1,32 +1,25 @@
-# AStockMA20 -SkipGates 路径安全增量补丁（独立审查用）
+# AStockMA20 -SkipGates 路径安全增量补丁 v2（日志目录缺口返修）
 
-本仓库是增量补丁 `skipgates_patch.zip` 的完整文本镜像，供外部独立审查直接读取代码、测试脚本和结果。
+本仓库是 `skipgates_patch` 第 2 版（v2）的完整文本镜像，供外部独立审查直接读取代码、测试脚本和结果。v1 保留在 Git 提交历史中。
 
-## 文件
+## v2 修复内容
 
-- `changed/isolated/forward_samples/_tools/first_collect.ps1`：路径安全补强后的完整采集脚本。
-- `changed/tests/run_fixture_tests.ps1`：19 项离线夹具测试脚本（新增 T15–T19）。
-- `changed/tests/test_results.json`：19/19 PASS 测试结果。
-- `MIRROR_SHA256SUMS.txt`：本仓库三个核心文件的 SHA256。
+1. `-SkipGates` 在任何目录创建、日志启动和文件写入前，将 `$logDir`（`<OutRoot>\_blocked\logs`）纳入 `FormalRoot\_dryrun` 严格子路径与重解析点检查。
+2. 新增 `Assert-SkipGatesWritePath`，在实际写入前逐个复核：`logDir`、`transcriptPath`、`blockedDir`、阻断记录 JSON、`history.log`、`outdir`、源文件副本目标、状态 JSON、`SHA256SUMS` 文件，以及 Python 快照写入前的 `outdir`。
+3. 新增 T20/T21：`_blocked\logs` 或 `_blocked` 本身为指向正式目录的目录联接时，`-SkipGates` 必须退出码 2，正式目录摘要不变且不创建正式日期目录。
+4. 明确竞态限制：`-SkipGates` 预演要求独占 `FormalRoot\_dryrun` 子树；运行期间不允许其他进程、用户或同步工具创建、删除、替换其中目录、文件或重解析点。若不能保证独占，预演结果作废并人工复核。脚本在创建目录后、启动日志前、调用 Python 前及写状态/清单前重复校验，缩小窗口，但该预演不是可抵御并发恶意替换的原子隔离机制。
 
 ## 核心文件 SHA256
 
-- first_collect.ps1：`C73AB81D86322DB8FF760892093D771C6AF398C0B915423952674EBFCE9CE527`（26,122 字节）
-- run_fixture_tests.ps1：`10D74F216F94AEFE08CB103871D94B063CD6047FB64B01BED0167C8F72B016B7`（32,993 字节）
-- test_results.json：`0CB25129FC0D22C7AAB72A89F700AA46F1B4E88B21F31784476F59A603229F06`（5,952 字节）
+- `changed/isolated/forward_samples/_tools/first_collect.ps1`：`D9825301DC8573A5996C3B35F7895966623E2DAC1DBF74DA6EF13F9548D8543E`（27,970 字节）
+- `changed/tests/run_fixture_tests.ps1`：`BC16A90B5C53882B2EC49A58D4CCC46700CF49DEA798D0EB66DE92D18D87EA6C`（35,602 字节）
+- `changed/tests/test_results.json`：`932AFFB5A63B3271A4776436639FAF765B1699C7D72C64F4A877895B1FC4A9A8`（6,541 字节，21/21 PASS）
 
-## 补丁 ZIP
+## 差异文件
 
-`skipgates_patch.zip`，25,432 字节，SHA256 `D2185FD9F92C939D667D0952A2166E585BA6608B5D6693491A3965EE25F5CEB9`。
-
-## 修改摘要
-
-1. `Date` 先校验 `^\d{8}$` 与合法日历日期（ParseExact 且回读一致），拒绝 `..\..\escaped`、`2027-01-04`、`20271340`。
-2. `-SkipGates` 下最终 `$outdir` 与 `$blockedDir` 必须严格位于 `FormalRoot\_dryrun` 之下（`Test-PathStrictlyWithinRoot`，大小写不敏感且带路径分隔符边界）。
-3. 对 `_dryrun`、`OutRoot`、`$outdir`、`$blockedDir` 的既有路径组件逐一检查 `ReparsePoint` 属性，拒绝目录联接、符号链接等重解析点。
-4. 所有拒绝在任何日志/目录创建之前发生，退出码 2，消息 `SkipGates_ONLY_ALLOWED_UNDER_DRYRUN`。
-5. 新增 T15–T19；T12 正式目录、T13 合法 `_dryrun` 预演保持 PASS。
+- `diffs/from_v1_first_collect.ps1.diff`：v1 → v2 的 `first_collect.ps1` 差异。
+- `diffs/from_v1_run_fixture_tests.ps1.diff`：v1 → v2 的测试脚本差异（新增 T20/T21）。
 
 ## 边界
 
-仅补强第 6 项；未改动其他五项修复、`check_drift_2035.ps1`、生产代码、计划任务、正式 `forward_samples` 目录或原始完整交付 ZIP。
+仅补强第 6 项 `-SkipGates` 路径安全；未修改其他五项修复、`check_drift_2035.ps1`、生产代码、生产配置、计划任务、正式 `forward_samples` 目录、2027-01-04 首采产物或第二阶段内存优化相关文件。

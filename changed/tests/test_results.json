@@ -1,8 +1,8 @@
 {
     "suite":  "FIRST_CAPTURE_PRECONDITION_FIX_01 offline fixture tests",
-    "run_at":  "2027-01-01 16:35:44",
-    "total":  19,
-    "passed":  19,
+    "run_at":  "2027-01-01 16:44:51",
+    "total":  21,
+    "passed":  21,
     "failed":  0,
     "result":  "PASS",
     "tests":  [
@@ -100,6 +100,16 @@
                       "test":  "T19_skipgates_invalid_calendar_date_blocked",
                       "result":  "PASS",
                       "detail":  "exit=2；正式目录摘要不变=True；_dryrun未创建=True"
+                  },
+                  {
+                      "test":  "T20_skipgates_logdir_junction_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；重解析点被拒=True；正式目录摘要不变=True；正式日期目录不存在=True"
+                  },
+                  {
+                      "test":  "T21_skipgates_blocked_junction_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；重解析点被拒=True；正式目录摘要不变=True；正式日期目录不存在=True"
                   }
               ]
 }

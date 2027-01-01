@@ -1,0 +1,147 @@
+--- v1
++++ v2
+@@ -1,6 +1,8 @@
+ # AStockMA20 前向学习采集：一次性执行脚本（隔离修复候选）
+ # 修复项：新鲜度门禁、状态区分（SUCCESS/PRECHECK_BLOCKED/COLLECT_ERROR/DUPLICATE_RUN_BLOCKED）、EMPTY 处理、SkipGates 写入边界。
+ # 说明：本文件位于独立实验目录，不参与当前生产运行。
++# -SkipGates 预演执行条件（路径竞态限制）：正式目录下的 _dryrun 子树必须由本次预演独占，
++# 运行期间不得有其他进程、用户或同步工具创建/删除/替换其中的目录、文件或重解析点；若不能保证独占，预演结果作废并人工复核。
+ 
+ param(
+     [string]$Date = (Get-Date -Format 'yyyyMMdd'),
+@@ -60,8 +62,18 @@
+ }
+ 
+ function Exit-SkipGatesBlocked([string]$Reason, [string]$OutPath) {
+-    [Console]::Error.WriteLine("[BLOCKED] SkipGates_ONLY_ALLOWED_UNDER_DRYRUN: $Reason；OutRoot=$OutPath；拒绝执行，未写入任何文件。")
++    [Console]::Error.WriteLine("[BLOCKED] SkipGates_ONLY_ALLOWED_UNDER_DRYRUN: $Reason；OutRoot=$OutPath；拒绝执行，正式目录未写入任何文件。")
+     exit 2
++}
++
++function Assert-SkipGatesWritePath([string]$Path, [string]$Label) {
++    if (-not $SkipGates) { return }
++    if (-not (Test-PathStrictlyWithinRoot $Path $dryrunRoot)) {
++        Exit-SkipGatesBlocked ("WRITE_TARGET_OUTSIDE_DRYRUN:{0}({1})" -f $Label, $Path) $OutRoot
++    }
++    if (Test-ReparsePointInExistingPath $Path) {
++        Exit-SkipGatesBlocked ("REPARSE_POINT_WRITE_TARGET:{0}({1})" -f $Label, $Path) $OutRoot
++    }
+ }
+ 
+ # Date 必须是合法 yyyyMMdd，禁止路径穿越、目录分隔符及其他格式。
+@@ -88,7 +100,7 @@
+ $dryrunRoot = Get-NormalizedFullPath (Join-Path $FormalRoot '_dryrun')
+ $outdir = Get-NormalizedFullPath (Join-Path $OutRoot $Date)
+ $blockedDir = Get-NormalizedFullPath (Join-Path $OutRoot '_blocked')
+-$logDir = Join-Path $blockedDir 'logs'
++$logDir = Get-NormalizedFullPath (Join-Path $blockedDir 'logs')
+ 
+ # 安全边界：-SkipGates 仅允许最终输出目录严格位于 FormalRoot\_dryrun 内；
+ # 该检查在任何文件/日志写入之前完成，并拒绝任何已存在路径组件为符号链接/目录联接/重解析点。
+@@ -99,13 +111,17 @@
+     if (-not (Test-PathStrictlyWithinRoot $blockedDir $dryrunRoot)) {
+         Exit-SkipGatesBlocked "BLOCKED_DIR_NOT_STRICTLY_UNDER_DRYRUN($blockedDir)" $OutRoot
+     }
+-    if ((Test-ReparsePointInExistingPath $dryrunRoot) -or (Test-ReparsePointInExistingPath $OutRoot) -or (Test-ReparsePointInExistingPath $outdir) -or (Test-ReparsePointInExistingPath $blockedDir)) {
++    if (-not (Test-PathStrictlyWithinRoot $logDir $dryrunRoot)) {
++        Exit-SkipGatesBlocked "LOG_DIR_NOT_STRICTLY_UNDER_DRYRUN($logDir)" $OutRoot
++    }
++    if ((Test-ReparsePointInExistingPath $dryrunRoot) -or (Test-ReparsePointInExistingPath $OutRoot) -or (Test-ReparsePointInExistingPath $outdir) -or (Test-ReparsePointInExistingPath $blockedDir) -or (Test-ReparsePointInExistingPath $logDir)) {
+         Exit-SkipGatesBlocked 'REPARSE_POINT_PATH_COMPONENT' $OutRoot
+     }
+ }
+ 
+ $stamp = (Get-Date).ToString('yyyyMMdd_HHmmss')
+ $transcriptPath = Join-Path $logDir "run_${Date}_$stamp.log"
++Assert-SkipGatesWritePath $transcriptPath 'TRANSCRIPT_FILE'
+ 
+ if ($NowOverride -ne [datetime]::MinValue) {
+     $now = $NowOverride
+@@ -118,9 +134,15 @@
+ }
+ 
+ function Write-RunRecord([string]$Prefix, [string]$RunStatus, [string]$Reason, [int]$Stage, [bool]$SnapshotDirCreated, [object[]]$PartialFiles) {
++    $historyPath = Join-Path $blockedDir 'history.log'
++    $p = Join-Path $blockedDir ("${Prefix}_${Date}_$stamp.json")
++    Assert-SkipGatesWritePath $blockedDir 'BLOCKED_DIR'
++    Assert-SkipGatesWritePath $p 'BLOCKED_RECORD_FILE'
++    Assert-SkipGatesWritePath $historyPath 'BLOCKED_HISTORY_FILE'
+     if (-not (Test-Path -LiteralPath $blockedDir)) {
+         New-Item -ItemType Directory -Path $blockedDir -Force | Out-Null
+     }
++    Assert-SkipGatesWritePath $blockedDir 'BLOCKED_DIR'
+     $noteText = if ($RunStatus -eq 'PRECHECK_BLOCKED') {
+         '门槛未通过或前置条件不满足，未进入采集；未写入正式快照；不自动补跑、不绕过门槛、不改采其他日期。'
+     } elseif ($RunStatus -eq 'COLLECT_ERROR') {
+@@ -144,9 +166,8 @@
+         transcript           = $transcriptPath
+         notes                = @($noteText)
+     }
+-    $p = Join-Path $blockedDir ("${Prefix}_${Date}_$stamp.json")
+     Write-Utf8NoBom $p ($rec | ConvertTo-Json -Depth 6)
+-    Add-Content -LiteralPath (Join-Path $blockedDir 'history.log') -Value ("{0}`t{1}`tstage={2}`t{3}" -f $rec.blocked_at, $RunStatus, $Stage, $Reason) -Encoding UTF8
++    Add-Content -LiteralPath $historyPath -Value ("{0}`t{1}`tstage={2}`t{3}" -f $rec.blocked_at, $RunStatus, $Stage, $Reason) -Encoding UTF8
+     Write-Host "已登记：$p"
+     return $p
+ }
+@@ -172,7 +193,10 @@
+ $transcriptStarted = $false
+ 
+ try {
++    Assert-SkipGatesWritePath $logDir 'LOG_DIR'
+     if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
++    Assert-SkipGatesWritePath $logDir 'LOG_DIR'
++    Assert-SkipGatesWritePath $transcriptPath 'TRANSCRIPT_FILE'
+     Start-Transcript -Path $transcriptPath -Force | Out-Null
+     $transcriptStarted = $true
+ 
+@@ -347,7 +371,9 @@
+     # 6. 建目录 + 原始副本
+     $stage = 6
+     Write-Host "== 6. 建目录 + 原始副本（1:1，不覆盖）=="
++    Assert-SkipGatesWritePath $outdir 'OUTDIR'
+     New-Item -ItemType Directory -Path $outdir | Out-Null
++    Assert-SkipGatesWritePath $outdir 'OUTDIR'
+     if ($captureKind -eq 'SCORED') {
+         $copies = @{
+             pool   = "daily_pool_$Date.csv"
+@@ -365,6 +391,7 @@
+     $copyHash = @{}
+     foreach ($k in @($src.Keys)) {
+         $dst = Join-Path $outdir $copies[$k]
++        Assert-SkipGatesWritePath $dst 'SOURCE_COPY_FILE'
+         if (Test-Path -LiteralPath $dst) { throw "副本已存在，拒绝覆盖：$dst" }
+         Copy-Item -LiteralPath $src[$k] -Destination $dst
+         $srcHash[$k] = (Get-FileHash -LiteralPath $src[$k] -Algorithm SHA256).Hash
+@@ -377,6 +404,7 @@
+     $stage = 7
+     if ($captureKind -eq 'SCORED') {
+         Write-Host "== 7. Top12 快照（extract → verify）=="
++        Assert-SkipGatesWritePath $outdir 'OUTDIR'
+         & $py (Join-Path $tools 'top12_extract.py') --date $Date --mode extract --outdir $outdir --prod-dir $ProdOutput | Out-Null
+         if ($LASTEXITCODE -ne 0) { throw "Top12 extract 失败（exit=$LASTEXITCODE）" }
+         $verify = & $py (Join-Path $tools 'top12_extract.py') --date $Date --mode verify --outdir $outdir --prod-dir $ProdOutput 2>&1 | Out-String
+@@ -395,6 +423,7 @@
+     # 8. V1 / V2 快照（两种分支都执行）
+     $stage = 8
+     Write-Host "== 8. V1 / V2 快照 =="
++    Assert-SkipGatesWritePath $outdir 'OUTDIR'
+     & $py (Join-Path $tools 'v1v2_snapshot.py') --date $Date --mode extract --outdir $outdir --prod-dir $ProdOutput | Out-Null
+     if ($LASTEXITCODE -ne 0) { throw "V1/V2 快照失败（exit=$LASTEXITCODE）" }
+     $v12 = Get-Content -LiteralPath (Join-Path $outdir "daily_v1v2_snapshot_$Date.manifest.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+@@ -466,11 +495,14 @@
+         notes                        = @()
+     }
+     $statusPathOut = Join-Path $outdir "daily_status_$Date.json"
++    $sumPathOut = Join-Path $outdir "SHA256SUMS_$Date.txt"
++    Assert-SkipGatesWritePath $statusPathOut 'STATUS_FILE'
+     Write-Utf8NoBom $statusPathOut ($statusObj | ConvertTo-Json -Depth 8)
+ 
+     $files = Get-ChildItem -LiteralPath $outdir -File | Where-Object { $_.Name -ne "SHA256SUMS_$Date.txt" } | Sort-Object Name
+     $sumLines = foreach ($f in $files) { "$((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash)  $($f.Name)" }
+-    Write-Utf8NoBom (Join-Path $outdir "SHA256SUMS_$Date.txt") ((($sumLines -join "`n") + "`n"))
++    Assert-SkipGatesWritePath $sumPathOut 'SHA256SUMS_FILE'
++    Write-Utf8NoBom $sumPathOut ((($sumLines -join "`n") + "`n"))
+ 
+     Write-Host "== 完成 =="
+     Write-Host ("目录：{0}" -f $outdir)
