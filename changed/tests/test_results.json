@@ -1,0 +1,105 @@
+{
+    "suite":  "FIRST_CAPTURE_PRECONDITION_FIX_01 offline fixture tests",
+    "run_at":  "2027-01-01 16:35:44",
+    "total":  19,
+    "passed":  19,
+    "failed":  0,
+    "result":  "PASS",
+    "tests":  [
+                  {
+                      "test":  "T01_bat_exit_code_propagation",
+                      "result":  "PASS",
+                      "detail":  "静态_ok=True；vbs包装模拟rc7退出码=7"
+                  },
+                  {
+                      "test":  "T02_upstream_task_failed_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；记录=True；原因=上游任务退出码非 0（1），不采集；漂移复核=NOT_VERIFIABLE/PRECHECK_BLOCKED"
+                  },
+                  {
+                      "test":  "T03_cron_nonzero_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；原因=cron.log 最后一次结束退出码为 1，不采集"
+                  },
+                  {
+                      "test":  "T04_stale_old_artifacts_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；原因=源文件不新鲜（早于本次上游任务启动）：C:\\Users\\西早\\AStockMA20_DQI_LAB\\FIRST_CAPTURE_PRECONDITION_FIX_01\\tests\\runs\\t04_stale_sources\\prod_output\\fish_score\\鱼头模块状态_20270104.json mtime=2027-01-04 17:00:00 taskLastRun=2027-01-04 18:10:10"
+                  },
+                  {
+                      "test":  "T05_scored_success_and_drift_pass",
+                      "result":  "PASS",
+                      "detail":  "exit=0；run_status=SUCCESS；overall=EXTRACTED；top12/V1/V2齐备=True；漂移=PASS；只读摘要不变=True"
+                  },
+                  {
+                      "test":  "T06_empty_legal_success",
+                      "result":  "PASS",
+                      "detail":  "exit=0；run_status=SUCCESS；kind=EMPTY；overall=EMPTY_POOL；marker=True；无Top12=True；漂移=PASS"
+                  },
+                  {
+                      "test":  "T07_first_capture_interrupted_collect_error",
+                      "result":  "PASS",
+                      "detail":  "exit=4；COLLECT_ERROR记录=True；部分文件=True；无最终status=True；漂移=NOT_VERIFIABLE/COLLECT_ERROR"
+                  },
+                  {
+                      "test":  "T08_duplicate_run_blocked",
+                      "result":  "PASS",
+                      "detail":  "首次exit=0；重复exit=3；记录=True；目录摘要不变=True"
+                  },
+                  {
+                      "test":  "T09_post_capture_source_drift",
+                      "result":  "PASS",
+                      "detail":  "首采exit=0；漂移exit=3；result=SOURCE_DRIFT；原因=SOURCE_HASH_CHANGED: regime | SOURCE_SIZE_CHANGED: regime | SOURCE_MTIME_CHANGED: regime"
+                  },
+                  {
+                      "test":  "T10_snapshot_tamper_not_verifiable",
+                      "result":  "PASS",
+                      "detail":  "漂移exit=2；result=NOT_VERIFIABLE；原因=SNAPSHOT_HASH_MISMATCH: daily_pool_20270104.csv"
+                  },
+                  {
+                      "test":  "T11_missing_capture_not_started",
+                      "result":  "PASS",
+                      "detail":  "exit=2；result=NOT_VERIFIABLE；capture_state=NOT_STARTED；原因=FIRST_CAPTURE_MISSING: 正式目录不存在，capture_state=NOT_STARTED"
+                  },
+                  {
+                      "test":  "T12_skipgates_formal_blocked_no_write",
+                      "result":  "PASS",
+                      "detail":  "exit=2；提示匹配=True；除测试日志外写入条目数=0；forward_samples存在=False"
+                  },
+                  {
+                      "test":  "T13_skipgates_dryrun_allowed",
+                      "result":  "PASS",
+                      "detail":  "exit=0；skipgates_used=True；正式日期目录不存在=True"
+                  },
+                  {
+                      "test":  "T14_timestamp_invalid_detected",
+                      "result":  "PASS",
+                      "detail":  "漂移exit=2；result=NOT_VERIFIABLE；原因=COLLECTED_AT_BEFORE_1820: 2027-01-04 17:00:00 | TASK_LAST_RUN_AFTER_COLLECTION | SOURCE_MTIME_AFTER_COLLECTION: pool | SOURCE_MTIME_AFTER_COLLECTION: plan | SOURCE_MTIME_AFTER_COLLECTION: regime | SOURCE_MTIME_AFTER_COLLECTION: status"
+                  },
+                  {
+                      "test":  "T15_skipgates_outside_root_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；提示匹配=True；正式根不存在=True；正式根外目录摘要不变=True"
+                  },
+                  {
+                      "test":  "T16_skipgates_date_traversal_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；正式目录摘要不变=True；逃逸目录不存在=True"
+                  },
+                  {
+                      "test":  "T17_skipgates_case_variation_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；正式目录摘要不变=True；日期/阻止目录不存在=True"
+                  },
+                  {
+                      "test":  "T18_skipgates_junction_escape_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；重解析点被拒=True；正式目录摘要不变=True"
+                  },
+                  {
+                      "test":  "T19_skipgates_invalid_calendar_date_blocked",
+                      "result":  "PASS",
+                      "detail":  "exit=2；正式目录摘要不变=True；_dryrun未创建=True"
+                  }
+              ]
+}
